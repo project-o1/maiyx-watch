@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
+<title>麦麦治愈暖光连连看</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:"PingFang SC","Microsoft YaHei",sans-serif}
+body{
+  background:linear-gradient(135deg,#FFF9F2,#FFECE2,#FFE6E6);
+  min-height:100vh;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  padding:10px;
+  transition: background 0.5s ease;
+}
+body.win{
+  background:linear-gradient(135deg,#ffefd5,#ffd6e0,#c7f5ff,#ffe1e1);
+  animation: bgShift 1.2s ease infinite alternate;
+}
+@keyframes bgShift {
+  from{filter:brightness(1);}
+  to{filter:brightness(1.15);}
+}
+
+.game{
+  width:100%;
+  max-width:420px;
+}
+.title{
+  text-align:center;
+  font-size:26px;
+  color:#8B5A3C;
+  font-weight:bold;
+  margin-bottom:8px;
+}
+#levelText{
+  text-align:center;
+  font-size:18px;
+  font-weight:bold;
+  color:#c77a52;
+  margin-bottom:6px;
+}
+#score{
+  text-align:center;
+  font-size:18px;
+  color:#A86F50;
+  margin-bottom:8px;
+}
+.time-area{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  margin-bottom:16px;
+  padding:0 10px;
+}
+.time-text{
+  font-size:15px;
+  color:#A86F50;
+  white-space:nowrap;
+}
+.time-bar{
+  flex:1;
+  height:8px;
+  background:#FFE4D2;
+  border-radius:4px;
+  overflow:hidden;
+}
+.time-fill{
+  height:100%;
+  background:#FFB088;
+  width:100%;
+  transition: width 0.3s linear;
+}
+
+.border-box{
+  position:relative;
+  width:100%;
+  aspect-ratio:1/1;
+  background:#fff;
+  border-radius:20px;
+  padding:12px;
+  box-shadow:0 8px 30px rgba(220,160,120,0.25);
+}
+#board{
+  width:100%;
+  height:100%;
+  background:#FFFAF4;
+  border-radius:12px;
+  display:grid;
+  grid-template-columns:repeat(8,1fr);
+  grid-template-rows:repeat(8,1fr);
+  gap:3px;
+  position:relative;
+  overflow:hidden;
+}
+#lineCanvas{
+  position:absolute;
+  left:0;top:0;
+  width:100%;height:100%;
+  pointer-events:none;
+}
+
+.item{
+  background:#FFF4E9;
+  border-radius:8px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  font-size:22px;
+  transition:all 0.25s ease;
+  border:1px solid #FFE4D2;
+}
+.item.edge{
+  background:transparent !important;
+  border:none !important;
+  pointer-events:none;
+}
+.item.selected{
+  background:#FFD9C0;
+  border-color:#FFBFA0;
+  transform:scale(0.92);
+  box-shadow:0 0 12px rgba(255,190,160,0.4);
+}
+.item.hidden{
+  opacity:0;
+  transform:scale(0.8);
+}
+
+.ctrl{
+  display:flex;
+  justify-content:center;
+  gap:16px;
+  margin-top:20px;
+}
+.btn{
+  padding:12px 24px;
+  background:#FFE2D1;
+  color:#9E5F40;
+  border:none;
+  border-radius:16px;
+  font-size:15px;
+  font-weight:bold;
+  box-shadow:0 4px 12px rgba(220,160,120,0.15);
+  transition:0.2s;
+}
+.btn:active{
+  background:#FFD2BA;
+  transform:scale(0.95);
+}
+.btn:disabled{
+  opacity:0.5;
+}
+#nextBtn{
+  background:#ffcf9c;
+  display:none;
+}
+.msg{
+  position:absolute;
+  top:50%;left:50%;transform:translate(-50%,-50%);
+  background:#fff; padding:18px 26px; border-radius:16px;
+  font-size:17px; font-weight:bold; color:#9e5f40;
+  box-shadow:0 10px 30px rgba(0,0,0,0.2);
+  z-index:10; display:none;
+}
+</style>
+</head>
+<body>
+
+<div class="game">
+  <div class="title">麦麦治愈暖光连连看</div>
+  <div id="levelText">第 1 关</div>
+  <div id="score">分数：0</div>
+  <div class="time-area">
+    <div class="time-text">时间：</div>
+    <div class="time-bar"><div class="time-fill" id="timeBar"></div></div>
+    <div class="time-text" id="timeTxt">60</div>
+  </div>
+  <div class="border-box">
+    <div id="board">
+      <canvas id="lineCanvas"></canvas>
+    </div>
+    <div class="msg" id="msg"></div>
+  </div>
+  <div class="ctrl">
+    <button class="btn" id="tip">💡 麦麦提示(3次)</button>
+    <button class="btn" id="reset">🔄 重新开始</button>
+    <button class="btn" id="nextBtn">✅ 下一关</button>
+  </div>
+</div>
+
+<audio id="sndClick" src="https://cdn.jsdelivr.net/gh/YakiyoGojo/sound/pop.mp3">
+<audio id="sndLink" src="https://cdn.jsdelivr.net/gh/YakiyoGojo/sound/coin.mp3">
+<audio id="sndWin" src="https://cdn.jsdelivr.net/gh/YakiyoGojo/sound/win.mp3">
+<audio id="sndLose" src="https://cdn.jsdelivr.net/gh/YakiyoGojo/sound/lose.mp3">
+
+<script>
+const R = 8, C = 8;
+const icons = ['🍎','🍐','🍊','🍋','🍌','🍉','🍇','🫐','🍒','🍑','🥭','🍓','🍅','🥝'];
+let map = [];
+let first = null;
+let score = 0;
+let timeLeft = 60;
+let timer = null;
+let gameOver = false;
+let level = 1;
+let tipCount = 3; // 提示3次
+
+function resizeCanvas(){
+  const b = document.getElementById('board');
+  const w = b.clientWidth, h = b.clientHeight;
+  const cvs = document.getElementById('lineCanvas');
+  cvs.width = w; cvs.height = h;
+}
+
+function isEdge(x,y){
+  return x===0 || x===C-1 || y===0 || y===R-1;
+}
+
+function init(){
+  gameOver = false;
+  timeLeft = 60;
+  first = null;
+  tipCount = 3;
+  document.body.classList.remove('win');
+  msg.style.display = "none";
+  nextBtn.style.display = "none";
+  document.getElementById('tip').disabled = false;
+  document.getElementById('tip').innerText = `💡 提示(${tipCount}次)`;
+  document.getElementById("levelText").innerText = `第 ${level} 关`;
+  
+  map = [];
+  let arr = [];
+  for(let i=0;i<18;i++){
+    const c = icons[i % icons.length];
+    arr.push(c,c);
+  }
+  arr.sort(()=>Math.random()-0.5);
+
+  for(let y=0;y<R;y++){
+    const row = [];
+    for(let x=0;x<C;x++){
+      if(isEdge(x,y)) row.push('');
+      else row.push(arr.pop());
+    }
+    map.push(row);
+  }
+  
+  startTimer();
+  render();
+}
+
+function render(){
+  const board = document.getElementById('board');
+  board.innerHTML = '<canvas id="lineCanvas"></canvas>';
+  resizeCanvas();
+  for(let y=0;y<R;y++){
+    for(let x=0;x<C;x++){
+      const d = document.createElement('div');
+      d.className = 'item';
+      if(isEdge(x,y)) d.classList.add('edge');
+      if(map[y][x] === '') d.classList.add('hidden');
+      if(first && first.x === x && first.y === y) d.classList.add('selected');
+      d.innerText = map[y][x];
+      d.onclick = ()=>{
+        if(gameOver || isEdge(x,y) || map[y][x]==='') return;
+        playSound('sndClick');
+        pick(x,y);
+      };
+      board.appendChild(d);
+    }
+  }
+  document.getElementById('score').innerText = '分数：'+score;
+  timeTxt.innerText = timeLeft;
+  timeBar.style.width = (timeLeft / 60 * 100) + '%';
+}
+
+function startTimer(){
+  clearInterval(timer);
+  timer = setInterval(()=>{
+    if(gameOver) return;
+    timeLeft--;
+    timeTxt.innerText = timeLeft;
+    timeBar.style.width = (timeLeft / 60 * 100) + '%';
+    if(timeLeft <= 0){
+      clearInterval(timer);
+      gameOver = true;
+      msg.innerText = "⏰ 时间到！";
+      msg.style.display = "block";
+      playSound('sndLose');
+    }
+  },1000);
+}
+
+function pick(x,y){
+  if(!first){
+    first = {x,y};
+    render();
+    return;
+  }
+  if(first.x === x && first.y === y){
+    first = null;
+    render();
+    return;
+  }
+  if(map[first.y][first.x] === map[y][x]){
+    const path = findPath(first.x,first.y,x,y);
+    if(path){
+      drawPath(path);
+      playSound('sndLink');
+      setTimeout(()=>{
+        map[first.y][first.x] = '';
+        map[y][x] = '';
+        score += 20;
+        first = null;
+        render();
+        checkWin();
+      }, 320);
+      return;
+    }
+  }
+  first = {x,y};
+  render();
+}
+
+function checkWin(){
+  for(let y=0;y<R;y++){
+    for(let x=0;x<C;x++){
+      if(!isEdge(x,y) && map[y][x]!=='') return;
+    }
+  }
+  gameOver = true;
+  clearInterval(timer);
+  document.body.classList.add('win'); // 漂亮背景
+  msg.innerText = `🎉 第${level}关 闯关成功！`;
+  msg.style.display = "block";
+  nextBtn.style.display = "block";
+  playSound('sndWin');
+}
+
+function findPath(x1,y1,x2,y2){
+  if(x1===x2 && y1===y2) return null;
+  const dirs = [[0,-1],[-1,0],[0,1],[1,0]];
+  const q = [{x:x1,y:y1,turn:0,path:[{x:x1,y:y1}]}];
+  const vis = Array.from({length:R},()=>Array(C).fill(-1));
+  vis[y1][x1] = 0;
+
+  while(q.length){
+    const now = q.shift();
+    if(now.x === x2 && now.y === y2) return now.path;
+    if(now.turn>3) continue;
+
+    for(const [dx,dy] of dirs){
+      const nx = now.x+dx;
+      const ny = now.y+dy;
+      if(nx<0||ny<0||nx>=C||ny>=R) continue;
+
+      const newTurn = (now.path.length>1 && 
+        (nx-now.x)!==(now.x-now.path[now.path.length-2].x) &&
+        (ny-now.y)!==(now.y-now.path[now.path.length-2].y)) 
+        ? now.turn+1 : now.turn;
+
+      if(newTurn>3) continue;
+      const ok = (map[ny][nx]==='') || (nx===x2&&ny===y2);
+      if(!ok) continue;
+      if(vis[ny][nx]!==-1 && vis[ny][nx]<=newTurn) continue;
+
+      vis[ny][nx] = newTurn;
+      q.push({
+        x:nx,y:ny,turn:newTurn,
+        path:[...now.path,{x:nx,y:ny}]
+      });
+    }
+  }
+  return null;
+}
+
+function drawPath(path){
+  const cvs = document.getElementById('lineCanvas');
+  const ctx = cvs.getContext('2d');
+  const w = cvs.width/C, h = cvs.height/R;
+  ctx.clearRect(0,0,cvs.width,cvs.height);
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = '#FFB088';
+  ctx.shadowColor = '#FFD6BE';
+  ctx.shadowBlur = 8;
+  ctx.beginPath();
+  path.forEach((p,i)=>{
+    const px = p.x*w + w/2;
+    const py = p.y*h + h/2;
+    i?ctx.lineTo(px,py):ctx.moveTo(px,py);
+  });
+  ctx.stroke();
+  setTimeout(()=>ctx.clearRect(0,0,cvs.width,cvs.height),320);
+}
+
+function playSound(id){
+  try{
+    const a = document.getElementById(id);
+    a.currentTime = 0;
+    a.play();
+  }catch(e){}
+}
+
+document.getElementById('reset').onclick = () => { level = 1; init(); }
+document.getElementById('nextBtn').onclick = () => { level++; init(); }
+
+document.getElementById('tip').onclick = ()=>{
+  if(tipCount <= 0) return;
+  tipCount--;
+  document.getElementById('tip').innerText = `💡 提示(${tipCount}次)`;
+  if(tipCount === 0) document.getElementById('tip').disabled = true;
+
+  let list = [];
+  for(let y=0;y<R;y++)for(let x=0;x<C;x++){
+    if(!isEdge(x,y) && map[y][x]!=='') list.push({x,y,v:map[y][x]});
+  }
+  for(let i=0;i<list.length;i++){
+    for(let j=i+1;j<list.length;j++){
+      const a=list[i],b=list[j];
+      if(a.v===b.v && findPath(a.x,a.y,b.x,b.y)){
+        first = a; render(); return;
+      }
+    }
+  }
+};
+
+init();
+</script>
+</body>
+</html>
